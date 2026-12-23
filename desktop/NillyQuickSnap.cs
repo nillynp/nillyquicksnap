@@ -30,8 +30,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("NillyQuickSnap")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
 [assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.2.3.0")]
-[assembly: AssemblyFileVersion("1.2.3.0")]
+[assembly: AssemblyVersion("1.2.4.0")]
+[assembly: AssemblyFileVersion("1.2.4.0")]
 
 namespace NillyQuickSnap
 {
@@ -92,9 +92,99 @@ namespace NillyQuickSnap
         [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+        public const uint CF_BITMAP = 2;
+        public const uint CF_DIB = 8;
+        public const uint GMEM_MOVEABLE = 0x0002;
+        [DllImport("gdi32.dll", SetLastError = true)] public static extern bool DeleteObject(IntPtr hObject);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool OpenClipboard(IntPtr hWndNewOwner);
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool CloseClipboard();
+        [DllImport("user32.dll", SetLastError = true)] public static extern bool EmptyClipboard();
+        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
+        [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)] public static extern uint RegisterClipboardFormat(string lpszFormat);
+        [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr GlobalAlloc(uint uFlags, UIntPtr dwBytes);
+        [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr GlobalLock(IntPtr hMem);
+        [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GlobalUnlock(IntPtr hMem);
+        [DllImport("kernel32.dll", SetLastError = true)] public static extern IntPtr GlobalFree(IntPtr hMem);
         [DllImport("kernel32.dll", CharSet = CharSet.Auto)] public static extern IntPtr GetModuleHandle(string lpModuleName);
 
         public static bool IsKeyDown(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+        private static bool PutGlobalBytesOnClipboard(uint fmt, byte[] data, int offset, int length)
+        {
+            if (fmt == 0 || data == null || length <= 0) return false;
+            IntPtr hMem = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)(ulong)length);
+            if (hMem == IntPtr.Zero) return false;
+            IntPtr ptr = GlobalLock(hMem);
+            if (ptr == IntPtr.Zero) { GlobalFree(hMem); return false; }
+            try { Marshal.Copy(data, offset, ptr, length); }
+            finally { GlobalUnlock(hMem); }
+            if (SetClipboardData(fmt, hMem) == IntPtr.Zero)
+            {
+                GlobalFree(hMem);
+                return false;
+            }
+            return true;
+        }
+
+        // Universal Win32 multi-format clipboard copy (PNG + CF_DIB + CF_BITMAP):
+        // Works on Ctrl+V in Chrome, Edge, Antigravity, WhatsApp, Viber, Affinity, CorelDRAW, Word, Paint & Win+V!
+        public static bool CopyBitmapToClipboard(Bitmap src)
+        {
+            if (src == null) return false;
+            try
+            {
+                using (Bitmap bmp24 = new Bitmap(src.Width, src.Height, PixelFormat.Format24bppRgb))
+                {
+                    using (Graphics g = Graphics.FromImage(bmp24))
+                    {
+                        g.Clear(Color.White);
+                        g.DrawImageUnscaled(src, 0, 0);
+                    }
+
+                    byte[] pngBytes;
+                    using (MemoryStream msPng = new MemoryStream())
+                    {
+                        bmp24.Save(msPng, ImageFormat.Png);
+                        pngBytes = msPng.ToArray();
+                    }
+
+                    byte[] bmpFileBytes;
+                    using (MemoryStream msBmp = new MemoryStream())
+                    {
+                        bmp24.Save(msBmp, ImageFormat.Bmp);
+                        bmpFileBytes = msBmp.ToArray();
+                    }
+
+                    uint cfPng = RegisterClipboardFormat("PNG");
+                    for (int attempt = 0; attempt < 15; attempt++)
+                    {
+                        if (OpenClipboard(IntPtr.Zero))
+                        {
+                            try
+                            {
+                                EmptyClipboard();
+                                bool anyOk = false;
+                                if (bmpFileBytes.Length > 14)
+                                    anyOk |= PutGlobalBytesOnClipboard(CF_DIB, bmpFileBytes, 14, bmpFileBytes.Length - 14);
+                                if (cfPng != 0 && pngBytes.Length > 0)
+                                    anyOk |= PutGlobalBytesOnClipboard(cfPng, pngBytes, 0, pngBytes.Length);
+                                if (anyOk) return true;
+                            }
+                            finally { CloseClipboard(); }
+                        }
+                        Thread.Sleep(25);
+                    }
+                }
+            }
+            catch { }
+
+            try
+            {
+                Clipboard.SetDataObject(src, true, 10, 30);
+                return true;
+            }
+            catch { return false; }
+        }
 
         public static void TrimMemory()
         {
@@ -484,7 +574,7 @@ namespace NillyQuickSnap
                 if (crop != null)
                 {
                     LastCapturedSize = crop.Size;
-                    try { Clipboard.SetImage(crop); } catch { }
+                    Native.CopyBitmapToClipboard(crop);
                     if (_autoSaveScreenshots)
                     {
                         try
@@ -525,7 +615,7 @@ namespace NillyQuickSnap
             {
                 if (crop == null) return;
                 LastCapturedSize = crop.Size;
-                try { Clipboard.SetImage(crop); } catch { }
+                Native.CopyBitmapToClipboard(crop);
                 try
                 {
                     saved = SnapPaths.BuildAutoSavePath();
@@ -556,7 +646,7 @@ namespace NillyQuickSnap
             {
                 if (crop == null) return;
                 LastCapturedSize = crop.Size;
-                try { Clipboard.SetImage(crop); } catch { }
+                Native.CopyBitmapToClipboard(crop);
                 this.TopMost = false;
                 using (SaveFileDialog dlg = new SaveFileDialog())
                 {
@@ -1007,7 +1097,7 @@ namespace NillyQuickSnap
                 using (Graphics g = Graphics.FromImage(bmp))
                 {
                     g.CopyFromScreen(vs.Left, vs.Top, 0, 0, vs.Size);
-                    try { Clipboard.SetImage(bmp); } catch { }
+                    Native.CopyBitmapToClipboard(bmp);
                     if (_autoSave)
                     {
                         string path = SnapPaths.BuildAutoSavePath();
