@@ -1,8 +1,7 @@
-// ============================================================================
+﻿// ============================================================================
 // NillyQuickSnap — Ultra-Light Standalone Snipping Tool Replacement
-// Based on NillySnap by Nilly graphics (Sotiris Christos) — https://nillygraphics.com/
+// Based on NillySnap by Nilly graphics — https://nillygraphics.com/
 // Strictly C# 5 compatible (.NET Framework 4.x csc.exe — 0 external DLLs)
-// Replaces Windows Snipping Tool (585.8 MB) in ~40 KB EXE & ~3-6 MB idle tray RAM!
 // Features:
 //  - Top-Left Live Pixel Counter (W x H px + ratio) on selection
 //  - Auto-Copy to Clipboard AND Auto-Save to Pictures\Screenshots (Στιγμιότυπα οθόνης)
@@ -25,13 +24,13 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("NillyQuickSnap")]
-[assembly: AssemblyDescription("Ultra-Light Screen Capture, Pixel Ruler & Markup — created by Nilly graphics (Nillygraphics · Sotiris Christos) — https://nillygraphics.com/")]
-[assembly: AssemblyCompany("Nilly graphics (Nillygraphics · Sotiris Christos) — https://nillygraphics.com/")]
+[assembly: AssemblyDescription("Ultra-Light Screen Capture, Pixel Ruler & Markup — created by Nilly graphics — https://nillygraphics.com/")]
+[assembly: AssemblyCompany("Nilly graphics — https://nillygraphics.com/")]
 [assembly: AssemblyProduct("NillyQuickSnap")]
-[assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics (Sotiris Christos) — https://nillygraphics.com/")]
-[assembly: AssemblyTrademark("Nilly graphics / Nillygraphics — Sotiris Christos")]
-[assembly: AssemblyVersion("1.2.4.0")]
-[assembly: AssemblyFileVersion("1.2.4.0")]
+[assembly: AssemblyCopyright("Copyright (c) 2026 Nilly graphics — https://nillygraphics.com/")]
+[assembly: AssemblyTrademark("Nilly graphics / Nillygraphics")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace NillyQuickSnap
 {
@@ -126,8 +125,7 @@ namespace NillyQuickSnap
             return true;
         }
 
-        // Universal Win32 multi-format clipboard copy (PNG + CF_DIB + CF_BITMAP):
-        // Works on Ctrl+V in Chrome, Edge, Antigravity, WhatsApp, Viber, Affinity, CorelDRAW, Word, Paint & Win+V!
+        // Universal Win32 multi-format clipboard copy (PNG + CF_DIB + CF_BITMAP)
         public static bool CopyBitmapToClipboard(Bitmap src)
         {
             if (src == null) return false;
@@ -140,21 +138,18 @@ namespace NillyQuickSnap
                         g.Clear(Color.White);
                         g.DrawImageUnscaled(src, 0, 0);
                     }
-
                     byte[] pngBytes;
                     using (MemoryStream msPng = new MemoryStream())
                     {
                         bmp24.Save(msPng, ImageFormat.Png);
                         pngBytes = msPng.ToArray();
                     }
-
                     byte[] bmpFileBytes;
                     using (MemoryStream msBmp = new MemoryStream())
                     {
                         bmp24.Save(msBmp, ImageFormat.Bmp);
                         bmpFileBytes = msBmp.ToArray();
                     }
-
                     uint cfPng = RegisterClipboardFormat("PNG");
                     for (int attempt = 0; attempt < 15; attempt++)
                     {
@@ -177,12 +172,7 @@ namespace NillyQuickSnap
                 }
             }
             catch { }
-
-            try
-            {
-                Clipboard.SetDataObject(src, true, 10, 30);
-                return true;
-            }
+            try { Clipboard.SetDataObject(src, true, 10, 30); return true; }
             catch { return false; }
         }
 
@@ -199,38 +189,7 @@ namespace NillyQuickSnap
         }
     }
 
-    internal static class SnapPaths
-    {
-        public static string ScreenshotsFolder
-        {
-            get
-            {
-                string pics = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
-                string dir = Path.Combine(pics, "Screenshots");
-                try { Directory.CreateDirectory(dir); } catch { }
-                return dir;
-            }
-        }
-
-        public static string BuildAutoSavePath()
-        {
-            string baseName = "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd HHmmss");
-            string dir = ScreenshotsFolder;
-            string p = Path.Combine(dir, baseName + ".png");
-            int n = 1;
-            while (File.Exists(p) && n < 100)
-            {
-                p = Path.Combine(dir, baseName + "_" + n + ".png");
-                n++;
-            }
-            return p;
-        }
-    }
-
-    // ========================================================================
-    // 1. FULLSCREEN CAPTURE, TOP-LEFT PIXEL RULER & MARKUP OVERLAY
-    // ========================================================================
-    internal sealed class SnapForm : Form
+    internal sealed partial class SnapForm : Form
     {
         private Bitmap _screenBmp;
         private Rectangle _vScreen;
@@ -256,10 +215,13 @@ namespace NillyQuickSnap
         public string LastSavedPath { get; private set; }
         public Size LastCapturedSize { get; private set; }
 
-        public SnapForm(int delaySec, bool editMode, bool autoSaveScreenshots)
+        private readonly SnapProfile _profile;
+        private Color Surface {get{return _profile.Options.Dark?Color.FromArgb(30,32,39):Color.FromArgb(238,241,246);}}
+        public SnapForm(int delaySec, bool editMode, SnapProfile profile, bool full=false)
         {
+            _profile=profile;
             _editMode = editMode;
-            _autoSaveScreenshots = autoSaveScreenshots;
+            _autoSaveScreenshots = profile.Options.AutoSave;
 
             if (delaySec > 0) Thread.Sleep(delaySec * 1000);
 
@@ -279,6 +241,11 @@ namespace NillyQuickSnap
             this.Text = "NillyQuickSnap";
 
             BuildToolbar();
+            if(full){
+                _selRect=new Rectangle(Point.Empty,_screenBmp.Size);
+                _hasSelection=true;
+                if(editMode)PositionToolbar();else Shown+=delegate{BeginInvoke((Action)DoCopyAutoSaveAndClose);};
+            }
         }
 
         private static Bitmap CaptureDesktop(Rectangle bounds)
@@ -320,7 +287,7 @@ namespace NillyQuickSnap
             AkButton b = new AkButton();
             b.Kind = kind;
             b.Icon = icon;
-            b.Dark = true;
+            b.Dark = _profile.Options.Dark; b.Radius=8;
             b.Text = text;
             b.Width = width;
             b.Height = 28;
@@ -336,7 +303,7 @@ namespace NillyQuickSnap
         {
             _toolbar = new Panel();
             _toolbar.Height = 40;
-            _toolbar.BackColor = Color.FromArgb(245, 29, 31, 32);
+            _toolbar.BackColor = Surface;
             _toolbar.Padding = new Padding(6, 2, 6, 2);
             _toolbar.Visible = false;
             _toolbar.Cursor = Cursors.Default;
@@ -349,7 +316,7 @@ namespace NillyQuickSnap
             FlowLayoutPanel flow = new FlowLayoutPanel();
             flow.Dock = DockStyle.Fill;
             flow.WrapContents = false;
-            flow.BackColor = Color.FromArgb(29, 31, 32);
+            flow.BackColor = Surface;
 
             AddToolBtn(flow, DrawTool.Arrow,     "Βέλος",   AkIcon.External, "Βέλος (A)", 74);
             AddToolBtn(flow, DrawTool.Rect,      "Πλαίσιο", AkIcon.None,     "Πλαίσιο (R)", 66);
@@ -383,7 +350,7 @@ namespace NillyQuickSnap
             }
 
             AkButton btnUndo = MakeAkBtn("Undo",    AkKind.Secondary,     AkIcon.Undo,  "Αναίρεση (Ctrl+Z)", 66, delegate { DoUndo(); });
-            AkButton btnCopy = MakeAkBtn("OK",      AkKind.Primary,       AkIcon.Check, "Αντιγραφή + Αποθήκευση στα Στιγμιότυπα (Enter)", 62, delegate { DoCopyAutoSaveAndClose(); });
+            AkButton btnCopy = MakeAkBtn("OK",      AkKind.Primary,       AkIcon.Check, _autoSaveScreenshots?"Αντιγραφή και αποθήκευση PNG (Enter)":"Αντιγραφή (Enter)", 62, delegate { DoCopyAutoSaveAndClose(); });
             AkButton btnSave = MakeAkBtn("Save As", AkKind.AccentOutline, AkIcon.Save,  "Αποθήκευση αλλού (Ctrl+S)", 82, delegate { DoSaveAsAndClose(); });
             AkButton btnEsc  = MakeAkBtn("",        AkKind.Danger,        AkIcon.Close, "Ακύρωση (Esc)", 30, delegate { this.Close(); });
 
@@ -391,26 +358,28 @@ namespace NillyQuickSnap
             flow.Controls.Add(btnCopy);
             flow.Controls.Add(btnSave);
 
-            int extraW = 0;
             string viewExe = FindSiblingExe("NillyViewPro", "NillyViewPro.exe");
             if (viewExe != null)
             {
                 AkButton btnView = MakeAkBtn("View", AkKind.Secondary, AkIcon.External, "Άνοιγμα κατευθείαν στο NillyView Pro (Crop / Eyedropper / WebP)", 66, delegate { DoSendToSiblingAndClose(viewExe); });
                 flow.Controls.Add(btnView);
-                extraW += 70;
+
             }
             string batchExe = FindSiblingExe("NillyBatchPro", "NillyBatchPro.exe");
             if (batchExe != null)
             {
                 AkButton btnBatch = MakeAkBtn("Batch", AkKind.Secondary, AkIcon.External, "Άνοιγμα στο NillyBatch Pro (Watermark / Social Resize)", 70, delegate { DoSendToSiblingAndClose(batchExe); });
                 flow.Controls.Add(btnBatch);
-                extraW += 74;
+
             }
 
             flow.Controls.Add(btnEsc);
 
             _toolbar.Controls.Add(flow);
-            _toolbar.Width = 760 + extraW;
+            int required=14;
+            foreach(Control item in flow.Controls)required+=item.Width+item.Margin.Horizontal;
+            _toolbar.Width=Math.Min(required,Math.Max(220,_screenBmp.Width-16));
+            if(required>_toolbar.Width){flow.WrapContents=true;_toolbar.Height=4+36*((required+_toolbar.Width-90)/(_toolbar.Width-90));}
             this.Controls.Add(_toolbar);
             UpdateToolbarStyles();
         }
@@ -574,17 +543,16 @@ namespace NillyQuickSnap
                 if (crop != null)
                 {
                     LastCapturedSize = crop.Size;
-                    Native.CopyBitmapToClipboard(crop);
+                    bool copied=Native.CopyBitmapToClipboard(crop);
                     if (_autoSaveScreenshots)
                     {
                         try
                         {
-                            string savePath = SnapPaths.BuildAutoSavePath();
-                            crop.Save(savePath, ImageFormat.Png);
-                            LastSavedPath = savePath;
+                            LastSavedPath = _profile.SaveImage(crop);
                         }
-                        catch { }
+                        catch {MessageBox.Show(this,"Η αποθήκευση PNG απέτυχε. Επίλεξε άλλη θέση με Ctrl+S.","NillyQuickSnap");PositionToolbar();return;}
                     }
+                    if(!copied){MessageBox.Show(this,"Η αντιγραφή απέτυχε. Δοκίμασε ξανά.","NillyQuickSnap");PositionToolbar();return;}
                 }
             }
             this.Close();
@@ -618,19 +586,10 @@ namespace NillyQuickSnap
                 Native.CopyBitmapToClipboard(crop);
                 try
                 {
-                    saved = SnapPaths.BuildAutoSavePath();
-                    crop.Save(saved, ImageFormat.Png);
-                    LastSavedPath = saved;
+                    saved = _profile.SaveImage(crop);
+                    LastSavedPath=saved;
                 }
-                catch
-                {
-                    try
-                    {
-                        saved = Path.Combine(Path.GetTempPath(), "NillySnap_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
-                        crop.Save(saved, ImageFormat.Png);
-                    }
-                    catch { }
-                }
+                catch(Exception){MessageBox.Show(this,"Αποτυχία αποθήκευσης. Δοκίμασε άλλη τοποθεσία.","NillyQuickSnap");return;}
             }
             this.Close();
             if (!string.IsNullOrEmpty(saved) && File.Exists(saved))
@@ -650,14 +609,15 @@ namespace NillyQuickSnap
                 this.TopMost = false;
                 using (SaveFileDialog dlg = new SaveFileDialog())
                 {
-                    dlg.InitialDirectory = SnapPaths.ScreenshotsFolder;
+                    try {dlg.InitialDirectory = _profile.EnsureFolder();}catch(IOException){}catch(UnauthorizedAccessException){}
+                    dlg.RestoreDirectory=true;
                     dlg.Filter = "PNG Image (*.png)|*.png";
                     dlg.FileName = "Screenshot " + DateTime.Now.ToString("yyyy-MM-dd HHmmss") + ".png";
                     if (dlg.ShowDialog(this) == DialogResult.OK)
                     {
-                        crop.Save(dlg.FileName, ImageFormat.Png);
-                        LastSavedPath = dlg.FileName;
-                    }
+                        try {crop.Save(dlg.FileName, ImageFormat.Png);LastSavedPath = dlg.FileName;}
+                        catch(Exception){MessageBox.Show(this,"Η αποθήκευση απέτυχε.","NillyQuickSnap");TopMost=true;return;}
+                    }else{TopMost=true;return;}
                 }
             }
             this.Close();
@@ -822,7 +782,7 @@ namespace NillyQuickSnap
             {
                 string hint = _editMode
                     ? "Nilly QuickSnap (Σχεδίαση)  •  Σύρε περιοχή  |  F = Όλη η Οθόνη  |  Esc = Ακύρωση"
-                    : "Nilly QuickSnap  •  Σύρε & Άφησε = Copy + Save στα Στιγμιότυπα  |  Shift = Σχεδίαση  |  F = Όλη η Οθόνη  |  Esc = Ακύρωση";
+                    : "Nilly QuickSnap  •  Σύρε για αντιγραφή  |  Shift = Σχεδίαση  |  F = Όλη η Οθόνη  |  Esc = Ακύρωση";
                 using (Font f = new Font("Segoe UI", 10.5f, FontStyle.Bold))
                 {
                     SizeF sz = g.MeasureString(hint, f);
@@ -865,7 +825,7 @@ namespace NillyQuickSnap
         public void Dispose() { DestroyHandle(); }
     }
 
-    internal sealed class QuickSnapTrayApp : ApplicationContext
+    internal sealed partial class QuickSnapTrayApp : ApplicationContext
     {
         private const int HK_PRINTSCREEN = 1;
         private const int HK_CTRL_ALT_S = 2;
@@ -891,9 +851,9 @@ namespace NillyQuickSnap
         private bool _swallowedS = false;
         private volatile bool _running = true;
         private volatile bool _capturing = false;
-        private bool _autoSave = true;
+        private EventWaitHandle _windowEvent;
 
-        public QuickSnapTrayApp()
+        public QuickSnapTrayApp(bool silent)
         {
             _invoker = new Control();
             IntPtr ensureHandle = _invoker.Handle;
@@ -913,6 +873,7 @@ namespace NillyQuickSnap
 
             BuildTrayIcon();
             StartIpcListener();
+            if(!silent)_invoker.BeginInvoke((Action)ShowDashboard);
             SuiteUpdater.AttachTray(_tray, _invoker, "nillyquicksnap", "NillyQuickSnap", "Install_NillyQuickSnap.ps1", delegate { ExitApp(); });
         }
 
@@ -981,21 +942,23 @@ namespace NillyQuickSnap
             }
             catch { ico = SystemIcons.Application; }
 
-            ContextMenuStrip menu = new ContextMenuStrip();
+            ContextMenuStrip menu = NillyHub.HubMenuColors.CreateMenu(true,new Font("Segoe UI",10f));
+            menu.Items.Add("Άνοιγμα NillyQuickSnap",null,delegate{_invoker.BeginInvoke((Action)ShowDashboard);});
+            menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Λήψη Περιοχής  (PrtSc / Ctrl+Alt+S)", null, delegate { TriggerCapture(0, false); });
             menu.Items.Add("Λήψη + Σχεδίαση  (Ctrl+Alt+Shift+S)", null, delegate { TriggerCapture(0, true); });
             menu.Items.Add("Λήψη με 3\" Καθυστέρηση", null, delegate { TriggerCapture(3, false); });
-            menu.Items.Add("Ολόκληρη Οθόνη (Copy & Save)", null, delegate { CaptureFullScreenNow(); });
+            menu.Items.Add("Ολόκληρη οθόνη", null, delegate { CaptureFullScreenNow(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Άνοιγμα Φακέλου «Στιγμιότυπα οθόνης»", null, delegate
-            {
-                try { Process.Start("explorer.exe", "\"" + SnapPaths.ScreenshotsFolder + "\""); } catch { }
-            });
+            menu.Items.Add("Άνοιγμα φακέλου λήψεων",null,delegate { WithProfile(delegate(SnapProfile p){Dashboard.OpenFolder(p);}); });
             menu.Items.Add(new ToolStripSeparator());
-
-            _miAutoSave = new ToolStripMenuItem("Αυτόματη Αποθήκευση στα Στιγμιότυπα");
-            _miAutoSave.Checked = _autoSave;
-            _miAutoSave.Click += delegate { _autoSave = !_autoSave; _miAutoSave.Checked = _autoSave; };
+            _miAutoSave = new ToolStripMenuItem("Αυτόματη αποθήκευση PNG");
+            menu.Opening+=delegate{WithProfile(delegate(SnapProfile p){_miAutoSave.Checked=p.Options.AutoSave;});};
+            _miAutoSave.Click+=delegate {WithProfile(delegate(SnapProfile p){
+                p.Options.AutoSave=!p.Options.AutoSave;
+                if(p.Member && !p.SaveSettings())MessageBox.Show("Δεν αποθηκεύτηκαν οι ρυθμίσεις.","NillyQuickSnap");
+                if(_window!=null)_window.RefreshOptions();
+            });};
             menu.Items.Add(_miAutoSave);
 
             _miAutoStart = new ToolStripMenuItem("Εκκίνηση με τα Windows");
@@ -1004,7 +967,7 @@ namespace NillyQuickSnap
             menu.Items.Add(_miAutoStart);
 
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("created by Nilly graphics (Sotiris Christos) — nillygraphics.com", null, delegate
+            menu.Items.Add("created by Nilly graphics — nillygraphics.com", null, delegate
             {
                 try { Process.Start(new ProcessStartInfo("https://nillygraphics.com/") { UseShellExecute = true }); } catch { }
             });
@@ -1030,17 +993,20 @@ namespace NillyQuickSnap
         private void StartIpcListener()
         {
             _ipcEvent = new EventWaitHandle(false, EventResetMode.AutoReset, IPC_EVENT_NAME);
+            _windowEvent=new EventWaitHandle(false,EventResetMode.AutoReset,IPC_EVENT_NAME+"_Window");
             _ipcThread = new Thread(delegate()
             {
+                var signals=new WaitHandle[]{_ipcEvent,_windowEvent};
                 while (_running)
                 {
-                    if (_ipcEvent.WaitOne(400) && _running)
+                    int action=WaitHandle.WaitAny(signals);
+                    if (_running)
                     {
                         try
                         {
                             if (_invoker != null && _invoker.IsHandleCreated)
                             {
-                                _invoker.BeginInvoke((Action)delegate { TriggerCapture(0, false); });
+                                _invoker.BeginInvoke((Action)delegate { if(action==1)ShowDashboard();else TriggerCapture(0, false); });
                             }
                         }
                         catch { }
@@ -1051,11 +1017,11 @@ namespace NillyQuickSnap
             _ipcThread.Start();
         }
 
-        public static bool SignalRunningDaemon()
+        public static bool SignalRunningDaemon(bool window=false)
         {
             try
             {
-                using (EventWaitHandle ev = EventWaitHandle.OpenExisting(IPC_EVENT_NAME))
+                using (EventWaitHandle ev = EventWaitHandle.OpenExisting(IPC_EVENT_NAME+(window?"_Window":"")))
                 {
                     ev.Set();
                     return true;
@@ -1064,57 +1030,8 @@ namespace NillyQuickSnap
             catch { return false; }
         }
 
-        private void TriggerCapture(int delaySec, bool editMode)
-        {
-            if (_capturing) return;
-            _capturing = true;
-            try
-            {
-                using (SnapForm frm = new SnapForm(delaySec, editMode, _autoSave))
-                {
-                    if (frm.InitOk) frm.ShowDialog();
-                }
-            }
-            catch { }
-            finally
-            {
-                _capturing = false;
-                _swallowedS = false;
-                _lWinDown = _rWinDown = _lShiftDown = _rShiftDown = _lCtrlDown = _rCtrlDown = false;
-                Native.TrimMemory();
-            }
-        }
-
-        private void CaptureFullScreenNow()
-        {
-            if (_capturing) return;
-            _capturing = true;
-            try
-            {
-                Thread.Sleep(150);
-                Rectangle vs = SystemInformation.VirtualScreen;
-                using (Bitmap bmp = new Bitmap(vs.Width, vs.Height, PixelFormat.Format32bppArgb))
-                using (Graphics g = Graphics.FromImage(bmp))
-                {
-                    g.CopyFromScreen(vs.Left, vs.Top, 0, 0, vs.Size);
-                    Native.CopyBitmapToClipboard(bmp);
-                    if (_autoSave)
-                    {
-                        string path = SnapPaths.BuildAutoSavePath();
-                        bmp.Save(path, ImageFormat.Png);
-                    }
-                }
-            }
-            catch { }
-            finally
-            {
-                _capturing = false;
-                _swallowedS = false;
-                _lWinDown = _rWinDown = _lShiftDown = _rShiftDown = _lCtrlDown = _rCtrlDown = false;
-                Native.TrimMemory();
-            }
-        }
-
+        private void TriggerCapture(int delaySec,bool editMode){RunCapture(delaySec,editMode,false);}
+        private void CaptureFullScreenNow(){RunCapture(0,false,true);}
         private static bool IsAutoStartEnabled()
         {
             try
@@ -1133,7 +1050,7 @@ namespace NillyQuickSnap
                 {
                     if (k == null) return;
                     if (IsAutoStartEnabled()) { k.DeleteValue(RUN_NAME, false); _miAutoStart.Checked = false; }
-                    else { k.SetValue(RUN_NAME, "\"" + Application.ExecutablePath + "\""); _miAutoStart.Checked = true; }
+                    else { k.SetValue(RUN_NAME, "\"" + Application.ExecutablePath + "\" -tray"); _miAutoStart.Checked = true; }
                 }
             }
             catch { }
@@ -1141,7 +1058,9 @@ namespace NillyQuickSnap
 
         private void ExitApp()
         {
-            _running = false;
+            if(_capturing || (_window!=null && _window.Busy))return;
+            _running=false;
+            if(_window!=null)_window.Close();
             try
             {
                 if (_kbHook != IntPtr.Zero) { Native.UnhookWindowsHookEx(_kbHook); _kbHook = IntPtr.Zero; }
@@ -1153,7 +1072,7 @@ namespace NillyQuickSnap
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
             if (_hk != null) _hk.Dispose();
             if (_invoker != null) _invoker.Dispose();
-            if (_ipcEvent != null) { try { _ipcEvent.Set(); _ipcEvent.Dispose(); } catch { } }
+            if (_ipcEvent != null) { try { _ipcEvent.Set(); if(_ipcThread.Join(1000)){_ipcEvent.Dispose();_windowEvent.Dispose();} } catch { } }
             ExitThread();
         }
     }
@@ -1194,7 +1113,8 @@ namespace NillyQuickSnap
             // One-shot capture mode if called directly with -snap/-edit when tray isn't running
             if (triggerNow)
             {
-                using (SnapForm frm = new SnapForm(delaySec, editMode, true))
+                using(var profile=new SnapProfile())
+                using (SnapForm frm = new SnapForm(Math.Min(60,Math.Max(0,delaySec)), editMode, profile))
                 {
                     if (frm.InitOk) Application.Run(frm);
                 }
@@ -1207,11 +1127,10 @@ namespace NillyQuickSnap
             {
                 if (!createdNew)
                 {
-                    // Clicking Desktop/Start Menu shortcut while already running immediately triggers a capture!
-                    QuickSnapTrayApp.SignalRunningDaemon();
+                    if(Array.IndexOf(args,"-tray")<0)QuickSnapTrayApp.SignalRunningDaemon(true);
                     return 0;
                 }
-                Application.Run(new QuickSnapTrayApp());
+                using(var tray=new QuickSnapTrayApp(Array.IndexOf(args,"-tray")>=0)) Application.Run(tray);
             }
             return 0;
         }
@@ -1220,17 +1139,14 @@ namespace NillyQuickSnap
         {
             try
             {
-                string dir = SnapPaths.ScreenshotsFolder;
-                string samplePath = SnapPaths.BuildAutoSavePath();
-                Native.TrimMemory();
-                long ramMb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
-                string txt =
-                    "SCREENSHOTS_DIR=" + dir + "\r\n" +
-                    "DIR_EXISTS=" + Directory.Exists(dir) + "\r\n" +
-                    "SAMPLE_NAME=" + Path.GetFileName(samplePath) + "\r\n" +
-                    "TRIMMED_IDLE_MB=" + ramMb + "\r\n" +
-                    "SMOKE_RESULT=PASS\r\n";
-                if (!string.IsNullOrEmpty(logPath)) File.WriteAllText(logPath, txt);
+                using(var profile=new SnapProfile())
+                using(var dashboard=new Dashboard(profile,delegate{})){
+                    dashboard.StartPosition=FormStartPosition.Manual;
+                    dashboard.Location=new Point(-4000,-4000);dashboard.ShowInTaskbar=false;
+                    dashboard.Show();Application.DoEvents();
+                    if(!dashboard.Visible)throw new InvalidOperationException();
+                    if(!string.IsNullOrEmpty(logPath))File.WriteAllText(logPath,"WINDOW_OPENED_OK=True\r\nSMOKE_RESULT=PASS");
+                }
                 return 0;
             }
             catch (Exception ex)
@@ -1935,12 +1851,12 @@ namespace NillyQuickSnap
 
             System.Drawing.Color accent = Dark ? System.Drawing.Color.FromArgb(252, 150, 31) : System.Drawing.Color.FromArgb(224, 118, 12);
             System.Drawing.Color accentHov = Dark ? System.Drawing.Color.FromArgb(255, 169, 64) : System.Drawing.Color.FromArgb(204, 102, 8);
-            System.Drawing.Color surf = Dark ? System.Drawing.Color.FromArgb(39, 41, 43) : System.Drawing.Color.White;
+            System.Drawing.Color surf = Dark ? System.Drawing.Color.FromArgb(37, 40, 49) : System.Drawing.Color.White;
             System.Drawing.Color surfHov = Dark ? System.Drawing.Color.FromArgb(50, 53, 56) : System.Drawing.Color.FromArgb(236, 239, 243);
-            System.Drawing.Color border = Dark ? System.Drawing.Color.FromArgb(58, 62, 66) : System.Drawing.Color.FromArgb(210, 216, 224);
+            System.Drawing.Color border = Dark ? System.Drawing.Color.FromArgb(55, 60, 72) : System.Drawing.Color.FromArgb(210, 216, 224);
             System.Drawing.Color borderHov = Dark ? System.Drawing.Color.FromArgb(84, 89, 95) : System.Drawing.Color.FromArgb(176, 184, 196);
             System.Drawing.Color fgMain = Dark ? System.Drawing.Color.FromArgb(242, 244, 247) : System.Drawing.Color.FromArgb(26, 29, 33);
-            System.Drawing.Color fgMuted = Dark ? System.Drawing.Color.FromArgb(154, 160, 168) : System.Drawing.Color.FromArgb(95, 104, 116);
+            System.Drawing.Color fgMuted = Dark ? System.Drawing.Color.FromArgb(166, 177, 196) : System.Drawing.Color.FromArgb(95, 104, 116);
             System.Drawing.Color fgDis = Dark ? System.Drawing.Color.FromArgb(92, 97, 104) : System.Drawing.Color.FromArgb(170, 178, 188);
 
             bool en = Enabled;
