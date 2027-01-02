@@ -37,7 +37,9 @@ namespace NillyQuickSnap
             _account.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         }
         private void ShowAccountMenu() {
-            NillyHub.SuiteMenu.Open(_account,Dark,ManageAccount,ChangeTheme);
+            NillyHub.SuiteMenu.Open(_account,Dark,ManageAccount,null,delegate(bool night){
+                Profile.Options.Dark=night;ApplyPalette();
+            });
         }
 
         private bool _signed;
