@@ -135,7 +135,7 @@ namespace NillyQuickSnap
                 return;
             }
             
-            if(!available) MessageBox.Show(owner,"Κλείσε τις άλλες εφαρμογές της σουίτας που χρησιμοποιούν τον λογαριασμό και δοκίμασε ξανά.","NillyQuickSnap");
+            if(!available) MessageBox.Show(owner,"Δεν ήταν δυνατή η πρόσβαση στο τοπικό προφίλ. Δοκίμασε ξανά.","NillyQuickSnap");
         }
     }
 }

@@ -37,15 +37,7 @@ namespace NillyQuickSnap
             _account.Anchor=AnchorStyles.Top|AnchorStyles.Right;
         }
         private void ShowAccountMenu() {
-            var menu=NillyHub.HubMenuColors.CreateMenu(Dark,new Font("Segoe UI",10f));
-            var header=menu.Items.Add(Profile.Member?"Nilly Graphics   ·   Συνδεδεμένος":"Nilly Graphics   ·   Επισκέπτης");
-            header.ForeColor=Orange;
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(Profile.Member?"Ο λογαριασμός μου":"Σύνδεση / Εγγραφή",null,delegate {BeginInvoke((Action)ManageAccount);});
-            menu.Items.Add(Dark?"Φωτεινό θέμα":"Σκούρο θέμα",null,delegate{ChangeTheme();});
-            foreach(ToolStripItem item in menu.Items)if(!(item is ToolStripSeparator))item.Padding=new Padding(10,9,10,9);
-            menu.Closed+=delegate {BeginInvoke((Action)delegate{menu.Dispose();});};
-            menu.Show(_account,new Point(_account.Width-menu.PreferredSize.Width,_account.Height+4));
+            NillyHub.SuiteMenu.Open(_account,Dark,ManageAccount,ChangeTheme);
         }
 
         private bool _signed;
