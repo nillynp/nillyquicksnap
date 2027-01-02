@@ -15,7 +15,7 @@ namespace NillyQuickSnap {
         private Color Orange {get{return Dark?Color.FromArgb(252,150,31):Color.FromArgb(211,103,7);}}
         private Color Muted {get{return Dark?Color.FromArgb(166,177,196):Color.FromArgb(78,93,119);}}
         private Color Line {get{return Dark?Color.FromArgb(55,60,72):Color.FromArgb(210,217,228);}}
-        private AkButton _theme,_start;
+        private AkButton _start;
         private AkButton[] modes=new AkButton[2], delays=new AkButton[3];
         private NillyHub.ConsentBox _edit,_save;
         private Label _title,_subtitle,_status;
@@ -38,8 +38,7 @@ namespace NillyQuickSnap {
             _topBar=new Panel{Bounds=new Rectangle(0,0,832,62)};
             Controls.Add(_topBar);BuildSuiteBar();
             _topBar.Paint+=delegate(object o,PaintEventArgs e){using(var p=new Pen(Line))e.Graphics.DrawLine(p,0,61,831,61);};
-            Btn(_topBar,559,13,143,35,"Φάκελος λήψεων",AkIcon.Folder,delegate{OpenFolder(Profile);});
-            _theme=Btn(_topBar,711,13,36,35,"",AkIcon.Sun,ChangeTheme);
+            Btn(_topBar,604,13,143,35,"Φάκελος λήψεων",AkIcon.Folder,delegate{OpenFolder(Profile);});
             _art=new Panel{Bounds=new Rectangle(16,78,458,362)};
             Controls.Add(_art);
             _art.Paint+=PaintArt;
@@ -97,8 +96,6 @@ namespace NillyQuickSnap {
         private void ApplyPalette(){
             BackColor=Dark?Color.FromArgb(20,21,25):Color.FromArgb(246,248,251);
             _topBar.BackColor=_footer.BackColor=_art.BackColor=Card;
-            _theme.Icon=Dark?AkIcon.Sun:AkIcon.Moon;
-            _theme.Hint=_theme.AccessibleName=Dark?"Φωτεινό θέμα":"Σκούρο θέμα";
             _account.BackColor=Card;
             foreach(Control host in new Control[]{this,_topBar,_art,_footer})foreach(Control c in host.Controls){
                 var b=c as AkButton;if(b!=null)b.Dark=Dark;
